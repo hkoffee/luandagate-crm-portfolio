@@ -1,0 +1,12 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/verificar-disparos?modo=queues_manha",
+      "schedule": "45 7 * * *"
+    },
+    {
+      "path": "/api/cron/verificar-disparos?modo=queues_tarde",
+      "schedule": "0 16 * * *"
+    }
+  ]
+}

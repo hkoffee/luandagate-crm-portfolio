@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ------------------------------------------------------
+// 1. UTILIZADORES (Agentes e Supervisores)
+// ------------------------------------------------------
+model Utilizador {
+  id           String   @id @default(uuid())
+  nome         String
+  email        String   @unique
+  senhaHash    String
+  perfil       String   @default("agente") // "supervisor" ou "agente"
+  cargo        String   @default("Consultor de Viagens")
+  departamento String   @default("Operações & Emissões")
+  telefone     String?
+  corAvatar    String   @default("#3b82f6")
+  avatarUrl    String?
+  assinatura   String?
+  permissoes   String   @default("{}")
+  trocarSenha  Boolean  @default(false)
+  tokenVersion Int      @default(1)
+  twoFactorEnabled     Boolean   @default(false)
+  twoFactorMethod      String?
+  twoFactorSecret      String?
+  twoFactorOtpHash     String?
+  twoFactorOtpExpiraEm DateTime?
+  twoFactorInicioEm    DateTime?
+  twoFactorAdiadoDia   String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now())
+
+  pedidos      Pedido[]
+  tarefas      Tarefa[]
+}
+
+// ------------------------------------------------------
+// 2. EMPRESAS (Contas Corporativas B2B)
+// Elimina a necessidade da tag "Geral" para separar B2B de B2C
+// ------------------------------------------------------
+model Empresa {
+  id               String   @id @default(uuid())
+  nome             String   @unique
+  nif              String?
+  telefonePadrao   String?
+  emailCorporativo String?
+  notas            String?
+  criadoEm         DateTime @default(now())
+
+  clientes         Cliente[]
+  pedidos          Pedido[]
+  reservasHotel    ReservaHotel[]
+  segurosViagem    SeguroViagem[]
+  vistos           Visto[]
+}
+
+// ------------------------------------------------------
+// 3. CLIENTES & PASSAGEIROS
+// ------------------------------------------------------
+model Cliente {
+  id                 String    @id @default(uuid())
+  nome               String
+  telefone           String?
+  email              String?
+  tipo               String    @default("Particular") // "Particular" ou "Corporativo"
+  numeroPassaporte   String?
+  validadePassaporte DateTime?
+  numeroBi           String?
+  validadeBi         DateTime?
+  apelido            String?
+  nomesProprios      String?
+  nacionalidade      String?
+  paisEmissor        String?
+  dataNascimento     DateTime?
+  genero             String?
+  favorito           Boolean   @default(false)
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
+
+  empresaId          String?
+  empresa            Empresa?  @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  pedidos            Pedido[]
+  anexos             Anexo[]
+}
+
+// ------------------------------------------------------
+// 4. PEDIDOS (Reservas e Bilhetes)
+// ------------------------------------------------------
+model Pedido {
+  id                 String    @id @default(uuid())
+  codigoInterno      String    @unique // ex: LG-2640
+  pnr                String?
+  numeroBilhete      String?
+  titulo             String?
+  servico            String    @default("Emissão")
+  companhiaAerea     String?
+  rota               String?
+  canalEmissao       String    @default("IATA / BSP Direto")
+  
+  dataSolicitacao    DateTime?
+  dataEmissao        DateTime?
+  dataIda            DateTime?
+  dataRegresso       DateTime?
+  vooIda             String?
+  horaIda            String?
+  vooRegresso        String?
+  horaRegresso       String?
+  bagagem            String?
+  notas              String?
+  checkinFeito         Boolean   @default(false)
+  checkinRegressoFeito Boolean   @default(false)
+  whatsappEnviadoEm  DateTime?
+  whatsappDestino    String?
+  alertaCheckinEnviadoEm  DateTime?
+  alertaPosVendaEnviadoEm DateTime?
+  ultimoStatusVoo         String?
+  estadoOperacional       String?   // ex: "Ativa", "No-Show", "Cancelado", "Reembolso Solicitado", "Reembolsado", "Concluído"
+  
+  statusPedido       String    @default("Confirmado") // "Confirmado", "Arquivado", etc.
+  statusPagamento    String    @default("Não Pago")   // "Pago", "Não Pago", "Parcial"
+  
+  custoFornecedor    Float     @default(0)
+  precoVenda         Float     @default(0)
+  valorPago          Float     @default(0)
+
+  criadoEm           DateTime  @default(now())
+  atualizadoEm       DateTime  @updatedAt
+
+  clienteId          String?
+  cliente            Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+
+  agenteId           String?
+  agente             Utilizador? @relation(fields: [agenteId], references: [id], onDelete: SetNull)
+
+  tarefas            Tarefa[]
+  anexos             Anexo[]
+  empresaId          String?
+  empresa            Empresa?  @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId])
+}
+
+// ------------------------------------------------------
+// 5. TAREFAS
+// ------------------------------------------------------
+model Tarefa {
+  id            String    @id @default(uuid())
+  titulo        String
+  descricao     String?
+  prazo         DateTime?
+  prioridade    String    @default("Normal")
+  status        String    @default("Pendente")
+  criadoEm      DateTime  @default(now())
+
+  pedidoId      String?
+  pedido        Pedido?   @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+
+  responsavelId String?
+  responsavel   Utilizador? @relation(fields: [responsavelId], references: [id], onDelete: SetNull)
+}
+
+// ------------------------------------------------------
+// 6. ANEXOS (Bilhetes PDF e Passaportes - Storage)
+// ------------------------------------------------------
+model Anexo {
+  id            String   @id @default(uuid())
+  nomeFicheiro  String
+  caminhoUrl    String   // Link final do Supabase Storage
+  tipo          String   // "Bilhete", "Passaporte", "Comprovativo"
+  criadoEm      DateTime @default(now())
+
+  pedidoId      String?
+  pedido        Pedido?  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  clienteId     String?
+  cliente       Cliente? @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+}
+
+// ------------------------------------------------------
+// 7. SESSÃO WHATSAPP (Baileys)
+// Tabela chave-valor para guardar o auth_info do Render
+// ------------------------------------------------------
+model WhatsappSessao {
+  id         String   @id
+  dados      String   @db.Text
+  atualizado DateTime @updatedAt
+}
+
+// ------------------------------------------------------
+// LOG DE AUTOMAÇÕES & DISPAROS AGENDADOS (IDEMPOTÊNCIA)
+// ------------------------------------------------------
+model AutomacaoLog {
+  chave       String   @id
+  executadoEm DateTime @default(now())
+  detalhes    String?
+}
+
+
+// ------------------------------------------------------
+// 8. VISTOS CONSULARES (Espaço Operacional Separado)
+// ------------------------------------------------------
+model Visto {
+  id                  String    @id @default(uuid())
+  codigoInterno       String    @unique // ex: VST-0001
+  referencia          String?   // ex: SME0369448/10/2024, FRA1LU..., AA00...
+  paisDestino         String    // AO, FR, ES, US, UK, PT, BR, AE, ZA, BE, HU, PVT
+  tipoVisto           String    @default("Turístico") // Turístico, Trânsito, Estudante, Trabalho
+  nomeCliente         String
+  passaporte          String?
+  pessoaContacto      String?
+  contacto            String?
+  dataSolicitacao     DateTime?
+  documentosRecebidos Boolean   @default(false)
+  dataEntrevista      DateTime?
+  dataViagem          DateTime?
+  senhaAcesso         String?   // Credenciais/senha de portais consulares (ex: US/UK)
+  status              String    @default("Pendente") // Pendente, Em Processamento, Em Pagamento, Concluído, Recusado
+  pagamentoStatus     String    @default("Não Pago") // Pago, Não Pago, Parcial
+  custoFornecedor     Float     @default(0)
+  precoVenda          Float     @default(0)
+  feitoPor            String?
+  notas               String?
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
+  empresaId          String?
+  empresa            Empresa?  @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId])
+}
+
+// ------------------------------------------------------
+// 9. SEGUROS DE VIAGEM (Espaço Operacional Separado)
+// ------------------------------------------------------
+model SeguroViagem {
+  id              String    @id @default(uuid())
+  codigoInterno   String    @unique // ex: SEG-0001
+  seguradora      String    // Sanlam, Fidelidade, ENSA, Assist Card, etc.
+  numeroApolice   String?
+  plano           String    @default("Schengen / Internacional")
+  destino         String?
+  nomeCliente     String
+  passaporte      String?
+  contacto        String?
+  dataInicio      DateTime?
+  dataFim         DateTime?
+  diasCobertura   Int       @default(1)
+  status          String    @default("Emitido") // Cotação, Emitido, Cancelado
+  pagamentoStatus String    @default("Não Pago") // Pago, Não Pago, Parcial
+  custoFornecedor Float     @default(0)
+  precoVenda      Float     @default(0)
+  feitoPor        String?
+  notas           String?
+  pdfUrl          String?
+  pdfNome         String?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+  empresaId          String?
+  empresa            Empresa?  @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId])
+}
+
+// ------------------------------------------------------
+// 10. RESERVAS DE HOTÉIS (Espaço Operacional Separado)
+// ------------------------------------------------------
+model ReservaHotel {
+  id              String    @id @default(uuid())
+  codigoInterno   String    @unique // ex: HTL-0001
+  hotelNome       String
+  cidadePais      String
+  provincia       String?
+  localizador     String?
+  fornecedor      String    @default("Booking / Direto")
+  regime          String    @default("Pequeno-Almoço") // Só Alojamento, Pequeno-Almoço, Meia Pensão, Tudo Incluído
+  tipologiaQuarto String?
+  nomeHospede     String
+  contacto        String?
+  checkIn         DateTime?
+  checkOut        DateTime?
+  noites          Int       @default(1)
+  qtdHospedes     Int       @default(1)
+  status          String    @default("Confirmado") // Pré-Reserva, Confirmado, Cancelado
+  pagamentoStatus String    @default("Não Pago") // Pago, Não Pago, Parcial
+  custoFornecedor Float     @default(0)
+  precoVenda      Float     @default(0)
+  valorPago       Float     @default(0)
+  metodoPagamento String?
+  numeroFactura   String?
+  faturadoPara    String?
+  faturaArquivada Boolean   @default(false)
+  feitoPor        String?
+  notas           String?
+  voucherUrl      String?
+  voucherNome     String?
+  criadoEm        DateTime  @default(now())
+  atualizadoEm    DateTime  @updatedAt
+  empresaId          String?
+  empresa            Empresa?  @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+
+  @@index([empresaId])
+}
+
+
+model ConfiguracaoSistema {
+  chave         String   @id
+  valor         Json
+  atualizadoEm  DateTime @updatedAt
+  atualizadoPor String?
+}

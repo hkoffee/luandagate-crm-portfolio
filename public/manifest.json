@@ -1,0 +1,11 @@
+{
+  "name": "Luandagate CRM",
+  "short_name": "Luandagate",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    { "src": "/logo-round.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

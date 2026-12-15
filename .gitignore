@@ -1,0 +1,13 @@
+node_modules
+.next
+.env
+.env.local
+data/
+cookies.txt
+
+.env*
+!.env.example
+*:Zone.Identifier
+tsconfig.tsbuildinfo
+.vercel
+.env*.local
